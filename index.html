@@ -1,0 +1,114 @@
+
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>NEXUS AI TRADER</title>
+<style>
+body{background:#061321;color:white;font-family:Arial;padding:15px}
+.box{background:#10243a;padding:15px;border-radius:12px;margin:12px 0}
+h2{text-align:center;color:#00eaca}
+select,button{width:100%;padding:14px;margin:8px 0;border-radius:8px;background:#0b1c30;color:white;border:1px solid #345}
+button{background:#00c6a0;color:black;font-weight:bold}
+#signal{font-size:32px;text-align:center;color:#ffd45c}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.cell{background:#071727;padding:12px;border-radius:8px}
+</style>
+</head>
+<body>
+<h2>NEXUS AI TRADER VIP</h2>
+<div class="box">
+<select id="market">
+<option>BTCUSDT</option>
+<option>ETHUSDT</option>
+<option>BNBUSDT</option>
+<option>SOLUSDT</option>
+<option>XRPUSDT</option>
+<option>DOGEUSDT</option>
+</select>
+<select id="tf">
+<option value="1m">1 Minute</option>
+<option value="5m" selected>5 Minutes</option>
+<option value="15m">15 Minutes</option>
+<option value="1h">1 Hour</option>
+<option value="4h">4 Hours</option>
+</select>
+<button onclick="scan()">SCAN MARKET</button>
+<div id="status">Ready</div>
+</div>
+<div class="box">
+<div id="signal">WAIT</div>
+<div id="price">Price: --</div>
+</div>
+<div class="box grid">
+<div class="cell">RSI <b id="rsi">--</b></div>
+<div class="cell">EMA <b id="ema">--</b></div>
+<div class="cell">MACD <b id="macd">--</b></div>
+<div class="cell">ADX <b id="adx">--</b></div>
+<div class="cell">Support <b id="support">--</b></div>
+<div class="cell">Resistance <b id="resistance">--</b></div>
+<div class="cell">Entry <b id="entry">--</b></div>
+<div class="cell">Stop Loss <b id="sl">--</b></div>
+<div class="cell">TP1 <b id="tp1">--</b></div>
+<div class="cell">TP2 <b id="tp2">--</b></div>
+<div class="cell">TP3 <b id="tp3">--</b></div>
+</div>
+<script>
+function EMA(a,n){
+let k=2/(n+1),v=a[0];
+for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);
+return v;
+}
+function RSI(a){
+let g=0,l=0;
+for(let i=a.length-14;i<a.length;i++){
+let d=a[i]-a[i-1];
+if(d>0)g+=d;else l-=d;
+}
+return l===0?100:100-100/(1+g/l);
+}
+async function scan(){
+let $=id=>document.getElementById(id);
+$("status").textContent="Loading...";
+try{
+let symbol=$("market").value,tf=$("tf").value;
+let url="https://api.binance.com/api/v3/klines?symbol="+symbol+"&interval="+tf+"&limit=100";
+let response=await fetch(url);
+if(!response.ok)throw Error("Data unavailable");
+let rows=await response.json();
+let c=rows.map(x=>+x[4]),h=rows.map(x=>+x[2]),lo=rows.map(x=>+x[3]);
+let p=c[c.length-1],e20=EMA(c.slice(-60),20),e50=EMA(c.slice(-60),50);
+let r=RSI(c),m=EMA(c.slice(-50),12)-EMA(c.slice(-50),26);
+let bull=0,bear=0;
+if(e20>e50)bull++;else bear++;
+if(p>e20)bull++;else bear++;
+if(r>52&&r<70)bull++;else if(r<48&&r>30)bear++;
+if(m>0)bull++;else bear++;
+let dir="WAIT";
+if(bull>=3)dir="BUY";
+if(bear>=3)dir="SELL";
+let risk=Math.max((Math.max(...h.slice(-20))-Math.min(...lo.slice(-20))),p*.002);
+let sl=dir==="BUY"?p-risk*.5:p+risk*.5;
+let tp=dir==="BUY"?p+risk:p-risk;
+$("signal").textContent=dir;
+$("signal").style.color=dir==="BUY"?"#20ed90":dir==="SELL"?"#ff6478":"#ffd45c";
+$("price").textContent="Price: "+p;
+$("rsi").textContent=r.toFixed(2);
+$("ema").textContent=e20>e50?"Bullish":"Bearish";
+$("macd").textContent=m.toFixed(4);
+$("adx").textContent="Not calculated";
+$("support").textContent=Math.min(...lo.slice(-20));
+$("resistance").textContent=Math.max(...h.slice(-20));
+$("entry").textContent=dir==="WAIT"?"--":p;
+$("sl").textContent=dir==="WAIT"?"--":sl.toFixed(4);
+$("tp1").textContent=dir==="WAIT"?"--":tp.toFixed(4);
+$("tp2").textContent=dir==="WAIT"?"--":(dir==="BUY"?p+risk*1.5:p-risk*1.5).toFixed(4);
+$("tp3").textContent=dir==="WAIT"?"--":(dir==="BUY"?p+risk*2:p-risk*2).toFixed(4);
+$("status").textContent="Live data connected";
+}catch(e){$("status").textContent="Error: "+e.message;}
+}
+scan();
+</script>
+</body>
+</html>
